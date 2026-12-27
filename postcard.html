@@ -62,7 +62,7 @@
     "Я тебя люблю", "I love you", "Te amo", "Je t'aime", "Ich liebe dich",
     "Ti amo", "愛してる", "사랑해", "我爱你", "Σ' αγαπώ", "Seni seviyorum",
     "Eu te amo", "Ik hou van jou", "Jag älskar dig", "Kocham cię",
-    "Aku cinta kamu", "Anh yêu em", "ฉันรักเธอ", "Я тебе кохаю", "Люблю", "Love"
+    "Aku cinta kamu", "Anh yêu em", "ฉันรักเธอ", "Я тебе кохаю", "Te iubesc"
   ];
 
   let width, height, cx, cy, scale;
@@ -70,21 +70,18 @@
   let innerWords = [];
   let allWords = [];
 
-  // Точка на контуре сердца для параметра t (0..2π)
-  function getHeartPoint(t) {
-    const x = 16 * Math.pow(Math.sin(t), 3);
-    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-    return { x: cx + x * scale, y: cy + (y - 2.2) * scale };
-  }
-
-  // Проверка попадания точки внутрь сердца
   function isInsideHeart(px, py) {
-    const x = (px - cx) / (scale * 16.2);
-    const y = -(py - cy - scale * 2.2) / (scale * 16.2);
-    const a = x * x + y * y - 1;
-    return (a * a * a - x * x * y * y * y) <= 0;
+    const nx = (px - cx) / scale;
+    const ny = -(py - cy) / scale;
+    const a = nx * nx + ny * ny - 1;
+    return (a * a * a - nx * nx * ny * ny * ny) <= 0;
   }
 
+  function getHeartPoint(t) {
+    const x = Math.pow(Math.sin(t), 3);
+    const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16;
+    return { x: cx + x * scale, y: cy - y * scale };
+  }
   function buildGeometry() {
     const dpr = window.devicePixelRatio || 1;
     width = window.innerWidth;
@@ -94,15 +91,13 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     cx = width / 2;
-    cy = height / 2;
-    scale = Math.min(width / 36, height / 42);
+    cy = height / 2 + 10;
+    scale = Math.min((width * 0.44) / 1.14, (height * 0.42) / 1.15);
 
     outlineWords = [];
     innerWords = [];
     allWords = [];
 
-    // Предрасчёт опорных точек кривой ПО ЧАСОВОЙ СТРЕЛКЕ:
-    // t идёт от 0 (верхняя ямка) -> 0.5π (правый край) -> π (нижнее остриё) -> 1.5π (левый край) -> 2π (верхняя ямка)
     const curveSamples = [];
     const totalSamples = 600;
     for (let i = 0; i <= totalSamples; i++) {
@@ -112,9 +107,9 @@
       curveSamples.push({ x: pt.x, y: pt.y, progress });
     }
 
-    const lineHeight = Math.max(10, Math.round(scale * 1.15));
-    const minY = cy - scale * 14;
-    const maxY = cy + scale * 18;
+    const lineHeight = Math.max(11, Math.round(scale * 0.088));
+    const minY = cy - scale * 0.95;
+    const maxY = cy + scale * 1.15;
     const rows = [];
 
     for (let y = minY; y <= maxY; y += lineHeight) {
@@ -122,14 +117,14 @@
       let inSeg = false;
       let startX = 0;
 
-      for (let x = cx - scale * 17; x <= cx + scale * 17; x += 1) {
+      for (let x = cx - scale * 1.25; x <= cx + scale * 1.25; x += 1) {
         const inside = isInsideHeart(x, y);
         if (inside && !inSeg) {
           inSeg = true;
           startX = x;
         } else if (!inside && inSeg) {
           inSeg = false;
-          if (x - startX > 18) {
+          if (x - startX > 22) {
             segments.push({ start: startX, end: x });
           }
         }
@@ -144,7 +139,7 @@
         let segWords = [];
 
         while (curX < maxX) {
-          const fontSize = Math.max(7, Math.round(lineHeight * (0.65 + Math.random() * 0.28)));
+          const fontSize = Math.max(7, Math.round(lineHeight * (0.64 + Math.random() * 0.25)));
           ctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 
           const shuffled = [...phrases].sort(() => Math.random() - 0.5);
@@ -172,7 +167,7 @@
             flash: 0
           });
 
-          curX += pickedWidth + Math.max(4, scale * 0.4);
+          curX += pickedWidth + Math.max(5, scale * 0.032);
         }
 
         if (segWords.length > 0) {
@@ -192,7 +187,6 @@
       }
     }
 
-    // Отделяем слова периметра от внутренних слов
     rows.forEach((rowSegs, rowIndex) => {
       const isTopEdge = rowIndex <= 1;
       const isBottomEdge = rowIndex >= rows.length - 2;
@@ -201,7 +195,6 @@
         segWords.forEach((word, idx) => {
           const isSegEdge = (idx === 0 || idx === segWords.length - 1);
           if (isTopEdge || isBottomEdge || isSegEdge) {
-            // Сопоставляем слово с ближайшей точкой кривой по часовой стрелке
             const wx = word.x + word.width / 2;
             const wy = word.y;
             let bestDist = Infinity;
@@ -226,62 +219,72 @@
       });
     });
 
-    // Сортируем строго по часовой стрелке:
-    // верхняя центральная ямка -> вправо -> вниз к острию -> влево вверх -> центральная ямка
     outlineWords.sort((a, b) => a.pathProgress - b.pathProgress);
   }
-
-  let phase = 'idle'; // 'idle' -> 'outline' -> 'fill' -> 'flash'
-  let outlineIdx = 0;
-  let fillIdx = 0;
+  let phase = 'idle';
+  let phaseStartTime = 0;
+  let lastFrameTime = 0;
   let lastFlashTime = 0;
 
+  const OUTLINE_DURATION = 4500;
+  const FILL_DURATION = 4000;
+  const FLASH_INTERVAL = 1300;
+
   function render(time) {
+    if (!lastFrameTime) lastFrameTime = time;
+    const dt = (time - lastFrameTime) / 1000;
+    lastFrameTime = time;
+
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, width, height);
 
     if (phase !== 'idle') {
-      // Этап 2: Контур из слов по часовой стрелке
+      const elapsed = time - phaseStartTime;
+
       if (phase === 'outline') {
-        outlineIdx += 1.3;
-        const limit = Math.min(Math.floor(outlineIdx), outlineWords.length);
-        for (let i = 0; i < limit; i++) {
-          outlineWords[i].alpha = Math.min(1, outlineWords[i].alpha + 0.14);
+        const progress = Math.min(1, elapsed / OUTLINE_DURATION);
+        const visibleCount = Math.floor(progress * outlineWords.length);
+
+        for (let i = 0; i < visibleCount; i++) {
+          outlineWords[i].alpha = Math.min(1, outlineWords[i].alpha + dt * 2.5);
         }
-        if (outlineIdx >= outlineWords.length && outlineWords[outlineWords.length - 1]?.alpha >= 1) {
+
+        if (progress >= 1 && outlineWords[outlineWords.length - 1]?.alpha >= 1) {
           phase = 'fill';
+          phaseStartTime = time;
         }
       }
 
-      // Этап 3: Заполнение внутренней части сердца сверху вниз
       if (phase === 'fill') {
-        fillIdx += 2.2;
-        const limit = Math.min(Math.floor(fillIdx), innerWords.length);
-        for (let i = 0; i < limit; i++) {
-          innerWords[i].alpha = Math.min(1, innerWords[i].alpha + 0.08);
+        const progress = Math.min(1, elapsed / FILL_DURATION);
+        const visibleCount = Math.floor(progress * innerWords.length);
+
+        for (let i = 0; i < visibleCount; i++) {
+          innerWords[i].alpha = Math.min(1, innerWords[i].alpha + dt * 2.2);
         }
-        if (innerWords.length === 0 || (fillIdx >= innerWords.length && innerWords[innerWords.length - 1]?.alpha >= 1)) {
+
+        if (innerWords.length === 0 || (progress >= 1 && innerWords[innerWords.length - 1]?.alpha >= 1)) {
           phase = 'flash';
+          phaseStartTime = time;
+          lastFlashTime = time;
         }
       }
 
-      // Этап 4: Случайные белые вспышки
       if (phase === 'flash') {
-        if (time - lastFlashTime > 380 && allWords.length > 0) {
+        if (time - lastFlashTime >= FLASH_INTERVAL && allWords.length > 0) {
           const target = allWords[Math.floor(Math.random() * allWords.length)];
           target.flash = 1;
           lastFlashTime = time;
         }
       }
 
-      // Отрисовка
       ctx.textBaseline = 'middle';
       for (let i = 0; i < allWords.length; i++) {
         const w = allWords[i];
         if (w.alpha <= 0) continue;
 
         if (w.flash > 0) {
-          w.flash = Math.max(0, w.flash - 0.022);
+          w.flash = Math.max(0, w.flash - dt * 0.65);
         }
 
         const r = Math.round(215 + (255 - 215) * w.flash);
@@ -291,7 +294,7 @@
         ctx.font = `500 ${w.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${w.alpha})`;
 
-        if (w.flash > 0.1) {
+        if (w.flash > 0.05) {
           ctx.shadowColor = `rgba(255, 255, 255, ${w.flash * 0.85})`;
           ctx.shadowBlur = 8 * w.flash;
         } else {
@@ -306,7 +309,6 @@
     requestAnimationFrame(render);
   }
 
-  // Этап 1: Вступление в стиле терминала
   async function startApp() {
     buildGeometry();
     requestAnimationFrame(render);
@@ -325,6 +327,7 @@
     term.style.display = "none";
 
     phase = 'outline';
+    phaseStartTime = performance.now();
   }
 
   startApp();
