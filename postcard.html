@@ -1,41 +1,54 @@
 <!doctype html>
-<html>
+<html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Postcard</title>
+  <script src="https://telegram.org"></script>
   <style>
-    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    body { font-family: monospace; color: #ff3b5c; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
     #term {
-      position: absolute; left: 16px; top: 16px; color: #0f0;
-      white-space: pre-wrap; font-size: 14px; line-height: 1.5; transition: opacity .8s;
+      position: absolute;
+      left: 16px;
+      top: 16px;
+      color: #0f0;
+      font-family: monospace;
+      white-space: pre-wrap;
+      font-size: 14px;
+      line-height: 1.5;
+      transition: opacity 0.8s;
+      z-index: 10;
     }
-    #stage { position: absolute; inset: 0; display: none; }
-    #outline { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .w {
-      position: absolute; text-align: center; font-size: 10px; line-height: 16px;
-      color: #ff3b5c; opacity: 0; transition: opacity .5s, color .6s, text-shadow .6s;
-      white-space: nowrap;
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
-    .w.show { opacity: 1; }
-    .w.glow { color: #fff; text-shadow: 0 0 6px #fff, 0 0 14px #ff3b5c; }
   </style>
 </head>
 <body>
 <div id="term"></div>
-<div id="stage">
-  <svg id="outline"><path id="path" fill="none" stroke="#ff3b5c" stroke-width="2"/></svg>
-</div>
+<canvas id="canvas"></canvas>
 
 <script>
-  Telegram.WebApp.ready();
-  Telegram.WebApp.expand();
+  if (window.Telegram && Telegram.WebApp) {
+    Telegram.WebApp.ready();
+    Telegram.WebApp.expand();
+  }
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const term = document.getElementById("term");
-  const stage = document.getElementById("stage");
-  const pathEl = document.getElementById("path");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
 
   const lines = [
     "> Подключение к серверу...",
@@ -45,111 +58,276 @@
     "> Готово"
   ];
 
-  const words = [
-    "Люблю", "Love", "Te amo", "Amo", "Ti amo", "Liebe", "我爱你", "사랑해",
-    "Σ'αγαπώ", "Seni", "Ik hou", "Ti voglio", "أحبك", "Je t'aime", "愛してる"
+  const phrases = [
+    "Я тебя люблю", "I love you", "Te amo", "Je t'aime", "Ich liebe dich",
+    "Ti amo", "愛してる", "사랑해", "我爱你", "Σ' αγαπώ", "Seni seviyorum",
+    "Eu te amo", "Ik hou van jou", "Jag älskar dig", "Kocham cię",
+    "Aku cinta kamu", "Anh yêu em", "ฉันรักเธอ", "Я тебе кохаю", "Люблю", "Love"
   ];
 
-  // Масштаб и центр сердца на экране
-  const cx = innerWidth / 2;
-  const cy = innerHeight / 2;
-  const scale = Math.min(innerWidth * 0.85 / 2.4, innerHeight * 0.7 / 2.4);
-  const CENTER_Y = 0.075; // середина сердца по вертикали в его координатах
+  let width, height, cx, cy, scale;
+  let outlineWords = [];
+  let innerWords = [];
+  let allWords = [];
 
-  const toPx = (x, y) => [cx + x * scale, cy - (y - CENTER_Y) * scale];
-  // Формула сердца: (x²+y²-1)³ - x²y³ <= 0
-  const inHeart = (x, y) => Math.pow(x*x + y*y - 1, 3) - x*x*y*y*y <= 0;
+  // Точка на контуре сердца для параметра t (0..2π)
+  function getHeartPoint(t) {
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+    return { x: cx + x * scale, y: cy + (y - 2.2) * scale };
+  }
 
-  async function intro() {
+  // Проверка попадания точки внутрь сердца
+  function isInsideHeart(px, py) {
+    const x = (px - cx) / (scale * 16.2);
+    const y = -(py - cy - scale * 2.2) / (scale * 16.2);
+    const a = x * x + y * y - 1;
+    return (a * a * a - x * x * y * y * y) <= 0;
+  }
+
+  function buildGeometry() {
+    const dpr = window.devicePixelRatio || 1;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cx = width / 2;
+    cy = height / 2;
+    scale = Math.min(width / 36, height / 42);
+
+    outlineWords = [];
+    innerWords = [];
+    allWords = [];
+
+    // Предрасчёт опорных точек кривой ПО ЧАСОВОЙ СТРЕЛКЕ:
+    // t идёт от 0 (верхняя ямка) -> 0.5π (правый край) -> π (нижнее остриё) -> 1.5π (левый край) -> 2π (верхняя ямка)
+    const curveSamples = [];
+    const totalSamples = 600;
+    for (let i = 0; i <= totalSamples; i++) {
+      const progress = i / totalSamples;
+      const t = progress * Math.PI * 2;
+      const pt = getHeartPoint(t);
+      curveSamples.push({ x: pt.x, y: pt.y, progress });
+    }
+
+    const lineHeight = Math.max(10, Math.round(scale * 1.15));
+    const minY = cy - scale * 14;
+    const maxY = cy + scale * 18;
+    const rows = [];
+
+    for (let y = minY; y <= maxY; y += lineHeight) {
+      let segments = [];
+      let inSeg = false;
+      let startX = 0;
+
+      for (let x = cx - scale * 17; x <= cx + scale * 17; x += 1) {
+        const inside = isInsideHeart(x, y);
+        if (inside && !inSeg) {
+          inSeg = true;
+          startX = x;
+        } else if (!inside && inSeg) {
+          inSeg = false;
+          if (x - startX > 18) {
+            segments.push({ start: startX, end: x });
+          }
+        }
+      }
+
+      const rowSegmentsWords = [];
+
+      segments.forEach(seg => {
+        const padding = 3;
+        let curX = seg.start + padding;
+        const maxX = seg.end - padding;
+        let segWords = [];
+
+        while (curX < maxX) {
+          const fontSize = Math.max(7, Math.round(lineHeight * (0.65 + Math.random() * 0.28)));
+          ctx.font = `500 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+
+          const shuffled = [...phrases].sort(() => Math.random() - 0.5);
+          let picked = null;
+          let pickedWidth = 0;
+
+          for (let phrase of shuffled) {
+            const w = ctx.measureText(phrase).width;
+            if (curX + w <= maxX) {
+              picked = phrase;
+              pickedWidth = w;
+              break;
+            }
+          }
+
+          if (!picked) break;
+
+          segWords.push({
+            text: picked,
+            x: curX,
+            y: y,
+            width: pickedWidth,
+            fontSize: fontSize,
+            alpha: 0,
+            flash: 0
+          });
+
+          curX += pickedWidth + Math.max(4, scale * 0.4);
+        }
+
+        if (segWords.length > 0) {
+          const last = segWords[segWords.length - 1];
+          const usedWidth = (last.x + last.width) - (seg.start + padding);
+          const offset = ((maxX - (seg.start + padding)) - usedWidth) / 2;
+
+          segWords.forEach(w => {
+            w.x += offset;
+          });
+          rowSegmentsWords.push(segWords);
+        }
+      });
+
+      if (rowSegmentsWords.length > 0) {
+        rows.push(rowSegmentsWords);
+      }
+    }
+
+    // Отделяем слова периметра от внутренних слов
+    rows.forEach((rowSegs, rowIndex) => {
+      const isTopEdge = rowIndex <= 1;
+      const isBottomEdge = rowIndex >= rows.length - 2;
+
+      rowSegs.forEach(segWords => {
+        segWords.forEach((word, idx) => {
+          const isSegEdge = (idx === 0 || idx === segWords.length - 1);
+          if (isTopEdge || isBottomEdge || isSegEdge) {
+            // Сопоставляем слово с ближайшей точкой кривой по часовой стрелке
+            const wx = word.x + word.width / 2;
+            const wy = word.y;
+            let bestDist = Infinity;
+            let bestProgress = 0;
+
+            for (let s = 0; s < curveSamples.length; s++) {
+              const dx = wx - curveSamples[s].x;
+              const dy = wy - curveSamples[s].y;
+              const d = dx * dx + dy * dy;
+              if (d < bestDist) {
+                bestDist = d;
+                bestProgress = curveSamples[s].progress;
+              }
+            }
+            word.pathProgress = bestProgress;
+            outlineWords.push(word);
+          } else {
+            innerWords.push(word);
+          }
+          allWords.push(word);
+        });
+      });
+    });
+
+    // Сортируем строго по часовой стрелке:
+    // верхняя центральная ямка -> вправо -> вниз к острию -> влево вверх -> центральная ямка
+    outlineWords.sort((a, b) => a.pathProgress - b.pathProgress);
+  }
+
+  let phase = 'idle'; // 'idle' -> 'outline' -> 'fill' -> 'flash'
+  let outlineIdx = 0;
+  let fillIdx = 0;
+  let lastFlashTime = 0;
+
+  function render(time) {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, width, height);
+
+    if (phase !== 'idle') {
+      // Этап 2: Контур из слов по часовой стрелке
+      if (phase === 'outline') {
+        outlineIdx += 1.3;
+        const limit = Math.min(Math.floor(outlineIdx), outlineWords.length);
+        for (let i = 0; i < limit; i++) {
+          outlineWords[i].alpha = Math.min(1, outlineWords[i].alpha + 0.14);
+        }
+        if (outlineIdx >= outlineWords.length && outlineWords[outlineWords.length - 1]?.alpha >= 1) {
+          phase = 'fill';
+        }
+      }
+
+      // Этап 3: Заполнение внутренней части сердца сверху вниз
+      if (phase === 'fill') {
+        fillIdx += 2.2;
+        const limit = Math.min(Math.floor(fillIdx), innerWords.length);
+        for (let i = 0; i < limit; i++) {
+          innerWords[i].alpha = Math.min(1, innerWords[i].alpha + 0.08);
+        }
+        if (innerWords.length === 0 || (fillIdx >= innerWords.length && innerWords[innerWords.length - 1]?.alpha >= 1)) {
+          phase = 'flash';
+        }
+      }
+
+      // Этап 4: Случайные белые вспышки
+      if (phase === 'flash') {
+        if (time - lastFlashTime > 380 && allWords.length > 0) {
+          const target = allWords[Math.floor(Math.random() * allWords.length)];
+          target.flash = 1;
+          lastFlashTime = time;
+        }
+      }
+
+      // Отрисовка
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < allWords.length; i++) {
+        const w = allWords[i];
+        if (w.alpha <= 0) continue;
+
+        if (w.flash > 0) {
+          w.flash = Math.max(0, w.flash - 0.022);
+        }
+
+        const r = Math.round(215 + (255 - 215) * w.flash);
+        const g = Math.round(45 + (255 - 45) * w.flash);
+        const b = Math.round(45 + (255 - 45) * w.flash);
+
+        ctx.font = `500 ${w.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${w.alpha})`;
+
+        if (w.flash > 0.1) {
+          ctx.shadowColor = `rgba(255, 255, 255, ${w.flash * 0.85})`;
+          ctx.shadowBlur = 8 * w.flash;
+        } else {
+          ctx.shadowBlur = 0;
+        }
+
+        ctx.fillText(w.text, w.x, w.y);
+      }
+      ctx.shadowBlur = 0;
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  // Этап 1: Вступление в стиле терминала
+  async function startApp() {
+    buildGeometry();
+    requestAnimationFrame(render);
+
     for (const line of lines) {
       for (const ch of line) {
         term.textContent += ch;
         await sleep(30);
       }
       term.textContent += "\n";
-      await sleep(350);
+      await sleep(320);
     }
-    await sleep(500);
-    term.style.opacity = 0;
+    await sleep(450);
+    term.style.opacity = "0";
     await sleep(800);
     term.style.display = "none";
-    drawOutline();
+
+    phase = 'outline';
   }
 
-  // 1. Контур сердца рисуется сам
-  function drawOutline() {
-    stage.style.display = "block";
-    let d = "";
-    for (let i = 0; i <= 240; i++) {
-      const t = (i / 240) * 2 * Math.PI;
-      const x = 16 * Math.sin(t) ** 3;
-      const y = (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) / 16;
-      const [px, py] = toPx(x / 16, y);
-      d += (i === 0 ? "M" : "L") + px.toFixed(1) + " " + py.toFixed(1) + " ";
-    }
-    d += "Z";
-    pathEl.setAttribute("d", d);
-    const len = pathEl.getTotalLength();
-    pathEl.style.strokeDasharray = len;
-    pathEl.style.strokeDashoffset = len;
-    pathEl.getBoundingClientRect(); // применяем стартовое состояние
-    pathEl.style.transition = "stroke-dashoffset 2.5s linear";
-    pathEl.style.strokeDashoffset = 0;
-    setTimeout(fillHeart, 2700);
-  }
-
-  // 2. Сердце заполняется словами внутри контура
-  function fillHeart() {
-    // ширина ячейки подбирается по самому длинному слову
-    const probe = document.createElement("span");
-    probe.className = "w";
-    probe.style.position = "absolute";
-    probe.style.opacity = "0";
-    probe.style.fontSize = "10px";
-    document.body.appendChild(probe);
-    let maxW = 0;
-    words.forEach(w => { probe.textContent = w; maxW = Math.max(maxW, probe.offsetWidth); });
-    probe.remove();
-
-    const stepX = maxW + 6;
-    const stepY = 16;
-    const cells = [];
-    let idx = 0;
-
-    for (let py = cy - scale * 1.3; py <= cy + scale * 1.3; py += stepY) {
-      for (let px = cx - scale * 1.3; px <= cx + scale * 1.3; px += stepX) {
-        const x = (px - cx) / scale;
-        const y = CENTER_Y - (py - cy) / scale;
-        if (!inHeart(x, y)) continue;
-        const el = document.createElement("span");
-        el.className = "w";
-        el.textContent = words[idx % words.length];
-        el.style.left = (px - maxW / 2) + "px";
-        el.style.top = (py - 8) + "px";
-        el.style.width = maxW + "px";
-        stage.appendChild(el);
-        cells.push(el);
-        idx++;
-      }
-    }
-
-    // заполнение сверху вниз, изнутри контура
-    cells.forEach((el, i) => setTimeout(() => el.classList.add("show"), i * 8));
-
-    // 3. Вспышки после заполнения
-    setTimeout(startFlashes, cells.length * 8 + 800);
-  }
-
-  function startFlashes() {
-    const all = stage.querySelectorAll(".w");
-    setInterval(() => {
-      const el = all[Math.floor(Math.random() * all.length)];
-      el.classList.add("glow");
-      setTimeout(() => el.classList.remove("glow"), 1400);
-    }, 600);
-  }
-
-  intro();
+  startApp();
 </script>
 </body>
 </html>
