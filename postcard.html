@@ -11,7 +11,7 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #090205;
+      background: #040714;
       overflow: hidden;
       user-select: none;
       -webkit-user-select: none;
@@ -35,12 +35,12 @@
       transform: scale(1.04);
     }
     .intro-line {
-      color: rgba(255, 225, 232, 0.92);
+      color: rgba(240, 245, 255, 0.94);
       font-size: 20px;
       font-weight: 400;
       letter-spacing: 0.4px;
       line-height: 1.5;
-      text-shadow: 0 0 18px rgba(255, 65, 95, 0.55);
+      text-shadow: 0 0 18px rgba(120, 170, 255, 0.55);
       opacity: 0;
       transform: translateY(10px);
       transition: opacity 1s ease, transform 1s ease;
@@ -48,7 +48,7 @@
     }
     .intro-line.sub {
       font-size: 15px;
-      color: rgba(255, 170, 185, 0.78);
+      color: rgba(185, 205, 245, 0.78);
     }
     .intro-line.show {
       opacity: 1;
@@ -62,13 +62,13 @@
     #love-toast {
       position: fixed;
       left: 50%;
-      bottom: 10%;
+      bottom: 7%;
       transform: translate(-50%, 18px) scale(0.95);
       padding: 12px 22px;
       border-radius: 18px;
-      background: rgba(24, 5, 10, 0.76);
+      background: rgba(10, 16, 36, 0.82);
       border: 1px solid rgba(255, 75, 95, 0.45);
-      box-shadow: 0 0 28px rgba(220, 40, 65, 0.38), inset 0 0 12px rgba(255, 75, 95, 0.16);
+      box-shadow: 0 0 28px rgba(220, 40, 65, 0.35), inset 0 0 12px rgba(255, 75, 95, 0.14);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       color: #fff;
@@ -130,20 +130,19 @@
     const y = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16;
     return { x: cx + x * scale, y: cy - y * scale };
   }
-
   function initParticles() {
     bgParticles = [];
-    const count = 38;
+    const count = 48;
     for (let i = 0; i < count; i++) {
       bgParticles.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 1.2 + Math.random() * 2.8,
-        vx: (Math.random() - 0.5) * 8,
-        vy: -6 - Math.random() * 12,
-        alpha: 0.12 + Math.random() * 0.35,
+        r: 0.9 + Math.random() * 2.1,
+        vx: (Math.random() - 0.5) * 5,
+        vy: -4 - Math.random() * 9,
+        alpha: 0.15 + Math.random() * 0.45,
         phase: Math.random() * Math.PI * 2,
-        warm: Math.random() > 0.35
+        gold: Math.random() > 0.72
       });
     }
   }
@@ -157,8 +156,8 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     cx = width / 2;
-    scale = Math.min((width * 0.45) / 1.0, (height * 0.40) / 1.0);
-    cy = height / 2 + scale * 0.06;
+    scale = Math.min((width * 0.45) / 1.0, (height * 0.38) / 1.0);
+    cy = height / 2 - scale * 0.04;
 
     initParticles();
 
@@ -333,7 +332,6 @@
 
     outlineWords.sort((a, b) => a.pathProgress - b.pathProgress);
   }
-
   let phase = 'idle';
   let phaseStartTime = 0;
   let lastFrameTime = 0;
@@ -345,18 +343,18 @@
   const FLASH_INTERVAL = 1300;
 
   function drawBackground(time, dt) {
-    // Глубокий бархатный фон с мягким рубиновым свечением за сердцем
-    const pulse = 0.5 + 0.5 * Math.sin(time * 0.0014);
-    const glowRadius = Math.max(width, height) * (0.48 + pulse * 0.04);
+    // Глубокий ночной тёмно-синий градиент для максимального контраста с алым сердцем
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.0012);
+    const glowRadius = Math.max(width, height) * (0.55 + pulse * 0.04);
     const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, glowRadius);
-    grad.addColorStop(0, `rgba(68, 10, 24, ${0.52 + pulse * 0.1})`);
-    grad.addColorStop(0.55, 'rgba(24, 4, 12, 0.85)');
-    grad.addColorStop(1, '#070104');
+    grad.addColorStop(0, `rgba(18, 30, 68, ${0.65 + pulse * 0.1})`);
+    grad.addColorStop(0.55, 'rgba(8, 13, 34, 0.92)');
+    grad.addColorStop(1, '#03050e');
 
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Мягкие восходящие частицы-блики на фоне
+    // Мелкие звёздные искринки (холодные белые и тёплые золотистые)
     for (let i = 0; i < bgParticles.length; i++) {
       const p = bgParticles[i];
       p.x += p.vx * dt;
@@ -369,15 +367,15 @@
       if (p.x < -15) p.x = width + 15;
       if (p.x > width + 15) p.x = -15;
 
-      const twinkle = 0.55 + 0.45 * Math.sin(time * 0.002 + p.phase);
+      const twinkle = 0.45 + 0.55 * Math.sin(time * 0.0022 + p.phase);
       const a = p.alpha * twinkle;
 
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = p.warm
-        ? `rgba(255, 95, 120, ${a})`
-        : `rgba(255, 220, 230, ${a * 0.85})`;
-      ctx.shadowColor = p.warm ? 'rgba(255, 70, 100, 0.5)' : 'rgba(255, 255, 255, 0.4)';
+      ctx.fillStyle = p.gold
+        ? `rgba(255, 225, 165, ${a})`
+        : `rgba(200, 220, 255, ${a})`;
+      ctx.shadowColor = p.gold ? 'rgba(255, 210, 130, 0.5)' : 'rgba(170, 200, 255, 0.45)';
       ctx.shadowBlur = p.r * 3;
       ctx.fill();
     }
@@ -445,8 +443,8 @@
           w.flash = Math.max(0, w.flash - dt * 0.65);
         }
 
-        const r = Math.round(230 + (255 - 230) * w.flash);
-        const g = Math.round(52 + (255 - 52) * w.flash);
+        const r = Math.round(235 + (255 - 235) * w.flash);
+        const g = Math.round(48 + (255 - 48) * w.flash);
         const b = Math.round(62 + (255 - 62) * w.flash);
 
         ctx.font = `500 ${w.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
